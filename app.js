@@ -52,6 +52,8 @@
             return TENS[Math.floor(n / 10)] + (n % 10 ? ' ' + ONES[n % 10] : '');
         if (n < 1000)
             return ONES[Math.floor(n / 100)] + ' hundred' + (n % 100 ? ' ' + numWords(n % 100) : '');
+        if (n < 1000000)
+            return numWords(Math.floor(n / 1000)) + ' thousand' + (n % 1000 ? ' ' + numWords(n % 1000) : '');
         return String(n);
     }
     function normWord(w) {
@@ -64,7 +66,7 @@
             const n = normWord(p);
             if (!n)
                 return;
-            if (/^\d+$/.test(n) && +n < 1000)
+            if (/^\d+$/.test(n) && +n < 1000000)
                 numWords(+n).split(' ').forEach(x => out.push(x));
             else
                 out.push(n);
@@ -1307,7 +1309,7 @@
                 React.createElement("div", { className: "text-[22px] font-black mt-1 pr-20 leading-tight" }, stage.title),
                 React.createElement("div", { className: "font-en text-white/70 text-[14px]" }, stage.titleEn),
                 React.createElement("p", { className: "text-[13px] text-white/80 mt-2 pr-4" }, stage.situation)),
-            picker && React.createElement("div", { className: "bg-white rounded-3xl border border-zinc-100 p-2 pop" }, CONTENT.map(s => React.createElement("button", { key: s.id, onClick: () => { setStageId(s.id); setPicker(false); setStep('shadow'); }, className: `w-full flex items-center gap-3 p-3 rounded-2xl text-left ${s.id === stage.id ? 'bg-brand-50' : ''}` },
+            picker && React.createElement("div", { className: "bg-white rounded-3xl border border-zinc-100 p-2 pop max-h-[60vh] overflow-y-auto" }, CONTENT.map(s => React.createElement("button", { key: s.id, onClick: () => { setStageId(s.id); setPicker(false); setStep('shadow'); }, className: `w-full flex items-center gap-3 p-3 rounded-2xl text-left ${s.id === stage.id ? 'bg-brand-50' : ''}` },
                 React.createElement("span", { className: "font-en font-bold w-8 text-ink-3" }, pad(s.id)),
                 React.createElement("span", { className: "flex-1 font-medium" }, s.title),
                 React.createElement("span", { className: "font-en text-[13px] text-ink-3" },
@@ -1441,9 +1443,13 @@
                         React.createElement(Icon, { name: "star", size: 14, fill: weakOnly ? 'currentColor' : 'none' }),
                         "\uCDE8\uC57D \uB2E8\uC5B4 ",
                         weakCount))),
-            React.createElement("div", { className: "flex gap-2 overflow-x-auto noscroll -mx-1 px-1" },
-                React.createElement(Chip, { active: stageF === 'all', onClick: () => setStageF('all') }, "\uBAA8\uB4E0 \uC2A4\uD14C\uC774\uC9C0"),
-                CONTENT.map(s => React.createElement(Chip, { key: s.id, active: stageF === s.id, onClick: () => setStageF(s.id) },
+            React.createElement("label", { className: "sr-only", htmlFor: "vstage" }, "\uC2A4\uD14C\uC774\uC9C0 \uC120\uD0DD"),
+            React.createElement("select", { id: "vstage", value: stageF, onChange: e => setStageF(e.target.value === 'all' ? 'all' : +e.target.value), className: "w-full h-11 rounded-xl border border-zinc-300 px-3 text-[16px] bg-white" },
+                React.createElement("option", { value: "all" },
+                    "\uBAA8\uB4E0 \uC2A4\uD14C\uC774\uC9C0 (",
+                    ALL_VOCAB.length,
+                    "\uAC1C \uB2E8\uC5B4)"),
+                CONTENT.map(s => React.createElement("option", { key: s.id, value: s.id },
                     s.id,
                     ". ",
                     s.title))),
@@ -1542,16 +1548,18 @@
                         st.badge.toFixed(1),
                         "x",
                         st.badge >= 1.5 ? ' 마스터' : ''))),
-                React.createElement("div", { className: "mt-4 space-y-2" }, stats.map(({ s, st }) => React.createElement("div", { key: s.id, className: "flex items-center gap-2 text-[13px]" },
-                    React.createElement("span", { className: "w-28 truncate text-ink-2" },
-                        s.id,
-                        ". ",
-                        s.title),
-                    React.createElement("div", { className: "flex-1 h-2 rounded-full bg-zinc-100" },
-                        React.createElement("div", { className: "h-full rounded-full bg-brand-500", style: { width: `${st.best}%` } })),
-                    React.createElement("span", { className: "font-en font-bold w-10 text-right" },
-                        st.best,
-                        "%"))))),
+                React.createElement("div", { className: "mt-4 space-y-2" },
+                    tried.length === 0 && React.createElement("p", { className: "text-[13px] text-ink-3" }, "\uC544\uC9C1 \uD559\uC2B5\uD55C \uC2A4\uD14C\uC774\uC9C0\uAC00 \uC5C6\uC5B4\uC694. \uD559\uC2B5\uD558\uBA74 \uC2A4\uD14C\uC774\uC9C0\uBCC4 \uCD5C\uACE0 \uC77C\uCE58\uC728\uC774 \uC5EC\uAE30\uC5D0 \uC313\uC5EC\uC694."),
+                    tried.map(({ s, st }) => React.createElement("div", { key: s.id, className: "flex items-center gap-2 text-[13px]" },
+                        React.createElement("span", { className: "w-28 truncate text-ink-2" },
+                            s.id,
+                            ". ",
+                            s.title),
+                        React.createElement("div", { className: "flex-1 h-2 rounded-full bg-zinc-100" },
+                            React.createElement("div", { className: "h-full rounded-full bg-brand-500", style: { width: `${st.best}%` } })),
+                        React.createElement("span", { className: "font-en font-bold w-10 text-right" },
+                            st.best,
+                            "%"))))),
             React.createElement("section", { className: "bg-white rounded-3xl p-4 border border-zinc-100" },
                 React.createElement("h2", { className: "font-black text-[16px] mb-1" }, "\uD559\uC2B5 \uC124\uC815"),
                 React.createElement("div", { className: "py-3" },

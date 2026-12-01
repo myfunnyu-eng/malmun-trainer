@@ -38,6 +38,7 @@ function numWords(n) {
   if (n < 20) return ONES[n];
   if (n < 100) return TENS[Math.floor(n / 10)] + (n % 10 ? ' ' + ONES[n % 10] : '');
   if (n < 1000) return ONES[Math.floor(n / 100)] + ' hundred' + (n % 100 ? ' ' + numWords(n % 100) : '');
+  if (n < 1000000) return numWords(Math.floor(n / 1000)) + ' thousand' + (n % 1000 ? ' ' + numWords(n % 1000) : '');
   return String(n);
 }
 function normWord(w) {
@@ -49,7 +50,7 @@ function wordTokens(w) {
   parts.forEach(p => {
     const n = normWord(p);
     if (!n) return;
-    if (/^\d+$/.test(n) && +n < 1000) numWords(+n).split(' ').forEach(x => out.push(x));
+    if (/^\d+$/.test(n) && +n < 1000000) numWords(+n).split(' ').forEach(x => out.push(x));
     else out.push(n);
   });
   return out;
@@ -1012,7 +1013,7 @@ function StudyTab({ stageId, setStageId, step, setStep }) {
         <div className="font-en text-white/70 text-[14px]">{stage.titleEn}</div>
         <p className="text-[13px] text-white/80 mt-2 pr-4">{stage.situation}</p>
       </button>
-      {picker && <div className="bg-white rounded-3xl border border-zinc-100 p-2 pop">
+      {picker && <div className="bg-white rounded-3xl border border-zinc-100 p-2 pop max-h-[60vh] overflow-y-auto">
         {CONTENT.map(s => <button key={s.id} onClick={() => { setStageId(s.id); setPicker(false); setStep('shadow'); }} className={`w-full flex items-center gap-3 p-3 rounded-2xl text-left ${s.id === stage.id ? 'bg-brand-50' : ''}`}>
           <span className="font-en font-bold w-8 text-ink-3">{pad(s.id)}</span><span className="flex-1 font-medium">{s.title}</span><span className="font-en text-[13px] text-ink-3">{stageStats(data, s.id).best}%</span>
         </button>)}
@@ -1124,10 +1125,11 @@ function VocabTab() {
         <Chip active={!weakOnly} onClick={() => setWeakOnly(false)}>전체 단어</Chip>
         <Chip active={weakOnly} onClick={() => setWeakOnly(true)}><span className="flex items-center gap-1"><Icon name="star" size={14} fill={weakOnly ? 'currentColor' : 'none'} />취약 단어 {weakCount}</span></Chip>
       </div>
-      <div className="flex gap-2 overflow-x-auto noscroll -mx-1 px-1">
-        <Chip active={stageF === 'all'} onClick={() => setStageF('all')}>모든 스테이지</Chip>
-        {CONTENT.map(s => <Chip key={s.id} active={stageF === s.id} onClick={() => setStageF(s.id)}>{s.id}. {s.title}</Chip>)}
-      </div>
+      <label className="sr-only" htmlFor="vstage">스테이지 선택</label>
+      <select id="vstage" value={stageF} onChange={e => setStageF(e.target.value === 'all' ? 'all' : +e.target.value)} className="w-full h-11 rounded-xl border border-zinc-300 px-3 text-[16px] bg-white">
+        <option value="all">모든 스테이지 ({ALL_VOCAB.length}개 단어)</option>
+        {CONTENT.map(s => <option key={s.id} value={s.id}>{s.id}. {s.title}</option>)}
+      </select>
       {!v ? <div className="bg-white rounded-3xl p-8 text-center border border-zinc-100">
         <Icon name="sparkle" size={32} className="mx-auto text-brand-500" />
         <p className="font-bold mt-2">{weakOnly ? '취약 단어가 없어요!' : '단어가 없어요'}</p>
@@ -1210,7 +1212,8 @@ function MyTab() {
         {masters.length === 0 ? <p className="text-[14px] text-ink-3">스피드 챌린지를 클리어하면 배지가 생겨요.</p>
           : <div className="flex flex-wrap gap-2">{masters.map(({ s, st }) => <span key={s.id} className={`px-3 py-1.5 rounded-full text-[13px] font-bold ${st.badge >= 1.5 ? 'bg-ink text-white' : 'bg-brand-50 text-brand-700'}`}>{s.id}. {s.title} · {st.badge.toFixed(1)}x{st.badge >= 1.5 ? ' 마스터' : ''}</span>)}</div>}
         <div className="mt-4 space-y-2">
-          {stats.map(({ s, st }) => <div key={s.id} className="flex items-center gap-2 text-[13px]">
+          {tried.length === 0 && <p className="text-[13px] text-ink-3">아직 학습한 스테이지가 없어요. 학습하면 스테이지별 최고 일치율이 여기에 쌓여요.</p>}
+          {tried.map(({ s, st }) => <div key={s.id} className="flex items-center gap-2 text-[13px]">
             <span className="w-28 truncate text-ink-2">{s.id}. {s.title}</span>
             <div className="flex-1 h-2 rounded-full bg-zinc-100"><div className="h-full rounded-full bg-brand-500" style={{ width: `${st.best}%` }} /></div>
             <span className="font-en font-bold w-10 text-right">{st.best}%</span>
