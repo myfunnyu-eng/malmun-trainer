@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FF5A36">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<title>말문 트레이너</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=Outfit:wght@500;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      colors: {
+        brand: { 50:'#FFF3EE', 100:'#FFE3D8', 200:'#FFC4AE', 500:'#FF5A36', 600:'#E8441F', 700:'#B9330F' },
+        ink: { DEFAULT:'#17171C', 2:'#4A4A55', 3:'#8A8A96' },
+        sky2: '#2F6BFF'
+      },
+      fontFamily: { sans:['"Noto Sans KR"','system-ui','sans-serif'], en:['Outfit','"Noto Sans KR"','sans-serif'] }
+    }
+  }
+}
+</script>
+<style>
+/*
+VOICE: 다정하고 경쾌한 코치. 짧은 한국어 안내, 큰 영어 문장.
+IDEA: 말하기 연습장 — 대본 카드와 채점표가 한 장에 놓인 학습 노트.
+PICTURE: 지금 연습 중인 문장 카드 + 일치율 게이지 + 숨쉬는 마이크 버튼.
+COLOUR and TYPE: 흰 바탕, 잉크 #17171C, 코랄 #FF5A36 하나로 강조, 정답 초록/오답 빨강. Outfit(영문·숫자) + Noto Sans KR.
+LAYOUT: 휴대폰 세로 한 열, 상단 헤더, 하단 4탭 고정.
+*/
+:root{color-scheme:light}
+html,body{background:#F4F2EF}
+body{margin:0;color:#17171C;-webkit-tap-highlight-color:transparent;overflow-x:clip}
+*{box-sizing:border-box;min-width:0}
+.safe-b{padding-bottom:calc(env(safe-area-inset-bottom) + 8px)}
+.safe-t{padding-top:env(safe-area-inset-top)}
+@keyframes pulse-ring{0%{transform:scale(1);opacity:.55}100%{transform:scale(1.9);opacity:0}}
+.ring{position:absolute;inset:0;border-radius:9999px;background:#FF5A36;animation:pulse-ring 1.4s ease-out infinite}
+.ring.d2{animation-delay:.45s}.ring.d3{animation-delay:.9s}
+@keyframes wave{0%,100%{transform:scaleY(.25)}50%{transform:scaleY(1)}}
+.wave span{display:inline-block;width:4px;height:22px;margin:0 2px;border-radius:4px;background:#FF5A36;animation:wave .9s ease-in-out infinite;transform-origin:center}
+.flip{perspective:1200px}
+.flip-in{position:relative;width:100%;height:100%;transition:transform .5s cubic-bezier(.2,.8,.2,1);transform-style:preserve-3d}
+.flip-in.on{transform:rotateY(180deg)}
+.face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.back{transform:rotateY(180deg)}
+@keyframes pop{0%{transform:scale(.85);opacity:0}100%{transform:scale(1);opacity:1}}
+.pop{animation:pop .25s ease-out}
+.noscroll::-webkit-scrollbar{display:none}
+button{touch-action:manipulation}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #2F6BFF;outline-offset:2px}
+@media (prefers-reduced-motion: reduce){.ring,.wave span,.pop{animation:none}.flip-in{transition:none}}
+</style>
+</head>
+<body>
+<div id="root">
+  <div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:'Noto Sans KR',sans-serif;color:#4A4A55;gap:8px">
+    <div style="font-size:22px;font-weight:900;color:#FF5A36">말문 트레이너</div>
+    <div>앱을 불러오는 중이에요…</div>
+  </div>
+</div>
+
+<!--
+  =====================================================================
+  [커리큘럼 데이터] 여기만 고치면 앱이 자동으로 반영돼요.
+  - stage-roadmap: 100단계 로드맵 제목 (챕터별)
+  - stage-content: 실제 학습 대본. 6~100단계는 같은 형식의 객체를 배열에 추가하면
+    로드맵에서 자동으로 열리고, 학습하기/단어장에 바로 나타나요.
+  형식:
+  { "id": 6, "title": "편의점에서 계산하기", "titleEn": "At the Convenience Store",
+    "level": 1, "situation": "상황 설명", "roles": { "A": "점원", "B": "나" },
+    "lines": [ { "speaker": "A", "en": "영어 문장", "ko": "한글 해석", "keys": ["핵심 표현"] } ],
+    "vocab": [ { "word": "단어/숙어", "meaning": "뜻", "example": "예문", "exampleKo": "예문 해석" } ] }
+  =====================================================================
+-->
+<script type="application/json" id="stage-roadmap">
+{
+  "chapters": [
+    { "name": "첫 대화 워밍업", "stages": ["카페에서 주문하기","넷플릭스 드라마 추천","공항 체크인","직장 동료와 스몰톡","AI로 일 잘하기","편의점에서 계산하기","길 물어보기","처음 만난 사람에게 자기소개","날씨 이야기","주말 계획 세우기"] },
+    { "name": "해외여행 생존 영어", "stages": ["호텔 체크인","레스토랑 예약","음식 알레르기 말하기","우버·택시 타기","관광지 티켓 사기","사진 찍어 달라고 부탁하기","분실물 신고","환전하기","쇼핑 교환·환불","기내에서 요청하기"] },
+    { "name": "취미와 트렌드", "stages": ["유튜브 채널 이야기","K-팝 콘서트 후기","헬스장 등록","맛집 리뷰","배달앱 주문 문제","게임 이야기","반려동물 자랑","인스타 감성 사진","러닝 크루 가입","MBTI 수다"] },
+    { "name": "사람과 관계", "stages": ["새 친구 사귀기","생일 파티 초대","약속 잡고 바꾸기","칭찬하기","진심으로 사과하기","고민 들어주기","소개팅","룸메이트 규칙 정하기","이웃과 인사","축하와 위로"] },
+    { "name": "직장 생활 기초", "stages": ["첫 출근 날","회의 일정 잡기","업무 전화 받기","업무 부탁하기","마감 연장 요청","점심 메뉴 정하기","재택근무 이야기","화상회의 연결 문제","피드백 주고받기","회식 자리"] },
+    { "name": "테크와 AI", "stages": ["스마트폰 수리 맡기기","앱 추천하기","좋은 프롬프트 쓰기","AI 이미지 만들기","해킹·보안 사고","구독 서비스 해지","전기차 이야기","스마트홈 설정","코딩 배우기","AI와 미래의 일자리"] },
+    { "name": "생활 속 문제 해결", "stages": ["병원 진료 받기","약국에서","은행 계좌 만들기","집 구하기","수리 기사 부르기","택배 분실","환불 요구하기","교통 위반 딱지","이사하기","보험 문의"] },
+    { "name": "커리어 영어", "stages": ["영어 면접","연봉 협상","프레젠테이션","네트워킹 행사","링크드인 메시지","프로젝트 진행 보고","팀 갈등 해결","승진 축하","퇴사 이야기","커리어 고민 상담"] },
+    { "name": "내 생각 말하기", "stages": ["영화 리뷰 토론","환경 문제","SNS의 장단점","재테크와 투자","건강한 식습관","재택 vs 출근","여행 스타일","교육 이야기","미래의 도시","워라밸"] },
+    { "name": "원어민처럼", "stages": ["농담 주고받기","관용구 마스터","나의 이야기 들려주기","설득하기","즉흥 스피치","뉴스 토론","비즈니스 협상","문화 차이","팟캐스트 진행","나만의 인생 이야기"] }
+  ]
+}
+</script>
+
+<script type="application/json" id="stage-content">
+[
+  {
+    "id": 1, "title": "카페에서 주문하기", "titleEn": "Ordering at a Cafe", "level": 1,
+    "situation": "해외 카페에서 아이스 라떼를 주문해요. 가장 많이 쓰는 주문 표현을 익혀요.",
+    "roles": { "A": "바리스타", "B": "손님" },
+    "lines": [
+      { "speaker": "A", "en": "Hi there! What can I get for you today?", "ko": "안녕하세요! 오늘 뭘로 드릴까요?", "keys": ["get for you"] },
+      { "speaker": "B", "en": "Can I get an iced latte, please?", "ko": "아이스 라떼 한 잔 주시겠어요?", "keys": ["Can I get"] },
+      { "speaker": "A", "en": "Sure. What size would you like?", "ko": "네. 사이즈는 어떤 걸로 하시겠어요?", "keys": ["What size"] },
+      { "speaker": "B", "en": "A large, please. Can I get it with oat milk?", "ko": "라지로 주세요. 귀리 우유로 해 주실 수 있나요?", "keys": ["oat milk"] },
+      { "speaker": "A", "en": "No problem. Is that for here or to go?", "ko": "그럼요. 드시고 가세요, 가져가세요?", "keys": ["for here or to go"] },
+      { "speaker": "B", "en": "To go, please. Can I pay by card?", "ko": "가져갈게요. 카드로 계산해도 되나요?", "keys": ["To go", "pay by card"] },
+      { "speaker": "A", "en": "Of course. Coming right up. Can I get a name for the order?", "ko": "물론이죠. 바로 준비해 드릴게요. 주문자 성함이 어떻게 되세요?", "keys": ["Coming right up"] },
+      { "speaker": "B", "en": "It's Sam. Thank you so much!", "ko": "샘이에요. 정말 감사합니다!", "keys": ["Thank you so much"] }
+    ],
+    "vocab": [
+      { "word": "Can I get ~?", "meaning": "~ 주시겠어요? (주문할 때 가장 자연스러운 표현)", "example": "Can I get a hot americano?", "exampleKo": "따뜻한 아메리카노 한 잔 주시겠어요?" },
+      { "word": "for here or to go", "meaning": "드시고 가세요, 가져가세요?", "example": "Is this for here or to go?", "exampleKo": "드시고 가세요, 가져가세요?" },
+      { "word": "to go", "meaning": "포장해서 가져가는", "example": "Two coffees to go, please.", "exampleKo": "커피 두 잔 포장해 주세요." },
+      { "word": "oat milk", "meaning": "귀리 우유", "example": "Do you have oat milk?", "exampleKo": "귀리 우유 있나요?" },
+      { "word": "pay by card", "meaning": "카드로 결제하다", "example": "Can I pay by card here?", "exampleKo": "여기 카드 결제 되나요?" },
+      { "word": "coming right up", "meaning": "바로 나갑니다, 금방 준비해 드릴게요", "example": "Two lattes, coming right up!", "exampleKo": "라떼 두 잔 바로 나갑니다!" }
+    ]
+  },
+  {
+    "id": 2, "title": "넷플릭스 드라마 추천", "titleEn": "Netflix Recommendations", "level": 1,
+    "situation": "친구와 요즘 본 넷플릭스 드라마 이야기를 나눠요. 스포 없이 추천하는 법!",
+    "roles": { "A": "친구 1", "B": "친구 2" },
+    "lines": [
+      { "speaker": "A", "en": "Have you watched anything good on Netflix lately?", "ko": "요즘 넷플릭스에서 재밌는 거 봤어?", "keys": ["lately"] },
+      { "speaker": "B", "en": "Yes! I just finished a Korean drama last night.", "ko": "응! 어젯밤에 한국 드라마 하나 다 봤어.", "keys": ["just finished"] },
+      { "speaker": "A", "en": "Oh, what's it about? No spoilers, please!", "ko": "오, 무슨 내용이야? 스포는 하지 마!", "keys": ["No spoilers"] },
+      { "speaker": "B", "en": "It's a thriller about a detective. I binge-watched the whole season.", "ko": "형사가 나오는 스릴러야. 시즌 전체를 몰아서 봤어.", "keys": ["binge-watched"] },
+      { "speaker": "A", "en": "Wow, it must be really addictive.", "ko": "와, 진짜 중독성 있나 보다.", "keys": ["addictive"] },
+      { "speaker": "B", "en": "Totally. I couldn't stop watching it.", "ko": "완전. 멈출 수가 없었어.", "keys": ["couldn't stop"] },
+      { "speaker": "A", "en": "I need something new to watch this weekend.", "ko": "나 이번 주말에 볼 새로운 게 필요했는데.", "keys": ["something new to watch"] },
+      { "speaker": "B", "en": "Then you should definitely check it out.", "ko": "그럼 꼭 한번 봐 봐.", "keys": ["check it out"] }
+    ],
+    "vocab": [
+      { "word": "lately", "meaning": "최근에, 요즘", "example": "Have you been busy lately?", "exampleKo": "요즘 바빴어?" },
+      { "word": "spoiler", "meaning": "스포일러, 줄거리 미리 알려주기", "example": "Don't give me any spoilers!", "exampleKo": "스포 하나도 하지 마!" },
+      { "word": "binge-watch", "meaning": "(드라마를) 몰아서 보다", "example": "I binge-watched the whole show in two days.", "exampleKo": "그 드라마를 이틀 만에 다 몰아봤어." },
+      { "word": "addictive", "meaning": "중독성 있는", "example": "This song is so addictive.", "exampleKo": "이 노래 진짜 중독성 있어." },
+      { "word": "couldn't stop ~ing", "meaning": "~하는 걸 멈출 수 없었다", "example": "I couldn't stop laughing.", "exampleKo": "웃음을 멈출 수가 없었어." },
+      { "word": "check it out", "meaning": "한번 봐 봐, 확인해 봐", "example": "You should check out this cafe.", "exampleKo": "이 카페 꼭 가 봐." }
+    ]
+  },
+  {
+    "id": 3, "title": "공항 체크인", "titleEn": "Airport Check-in", "level": 2,
+    "situation": "해외여행 출발! 공항 카운터에서 체크인하고 창가 자리를 요청해요.",
+    "roles": { "A": "항공사 직원", "B": "여행자" },
+    "lines": [
+      { "speaker": "A", "en": "Good morning. May I see your passport, please?", "ko": "안녕하세요. 여권 좀 보여 주시겠어요?", "keys": ["passport"] },
+      { "speaker": "B", "en": "Sure, here you are.", "ko": "네, 여기 있습니다.", "keys": ["here you are"] },
+      { "speaker": "A", "en": "Are you checking any bags today?", "ko": "오늘 부치실 짐 있으세요?", "keys": ["checking any bags"] },
+      { "speaker": "B", "en": "Yes, just one suitcase. Can I get a window seat?", "ko": "네, 캐리어 하나요. 창가 자리로 받을 수 있을까요?", "keys": ["window seat"] },
+      { "speaker": "A", "en": "Let me check. Yes, there's one available near the front.", "ko": "확인해 볼게요. 네, 앞쪽에 하나 남아 있어요.", "keys": ["available"] },
+      { "speaker": "B", "en": "Perfect. What time does boarding start?", "ko": "좋아요. 탑승은 몇 시에 시작하나요?", "keys": ["boarding"] },
+      { "speaker": "A", "en": "Boarding starts at gate twelve, thirty minutes before departure.", "ko": "출발 30분 전에 12번 게이트에서 탑승을 시작해요.", "keys": ["before departure"] },
+      { "speaker": "B", "en": "Got it. Thank you for your help!", "ko": "알겠습니다. 도와주셔서 감사해요!", "keys": ["Got it"] }
+    ],
+    "vocab": [
+      { "word": "passport", "meaning": "여권", "example": "Don't forget your passport.", "exampleKo": "여권 잊지 마." },
+      { "word": "here you are", "meaning": "여기 있어요 (물건을 건넬 때)", "example": "Here you are. Enjoy your meal.", "exampleKo": "여기 있습니다. 맛있게 드세요." },
+      { "word": "check a bag", "meaning": "짐을 부치다", "example": "I'd like to check this bag.", "exampleKo": "이 가방 부치고 싶어요." },
+      { "word": "window seat", "meaning": "창가 자리 (↔ aisle seat 통로 자리)", "example": "I prefer a window seat.", "exampleKo": "저는 창가 자리가 좋아요." },
+      { "word": "boarding", "meaning": "탑승", "example": "Boarding is delayed.", "exampleKo": "탑승이 지연됐어요." },
+      { "word": "departure", "meaning": "출발", "example": "Please arrive two hours before departure.", "exampleKo": "출발 두 시간 전에 도착해 주세요." }
+    ]
+  },
+  {
+    "id": 4, "title": "직장 동료와 스몰톡", "titleEn": "Small Talk at Work", "level": 3,
+    "situation": "월요일 아침, 동료와 주말 이야기로 가볍게 대화를 시작해요.",
+    "roles": { "A": "동료", "B": "나" },
+    "lines": [
+      { "speaker": "A", "en": "Hey, how was your weekend? Did you do anything fun?", "ko": "주말 어땠어요? 재밌는 거 했어요?", "keys": ["anything fun"] },
+      { "speaker": "B", "en": "Not much, honestly. I just stayed in and caught up on sleep.", "ko": "솔직히 별거 안 했어요. 그냥 집에 있으면서 밀린 잠 잤어요.", "keys": ["stayed in", "caught up on"] },
+      { "speaker": "A", "en": "Sounds relaxing. I went hiking with some friends.", "ko": "푹 쉬었네요. 저는 친구들이랑 등산 갔어요.", "keys": ["Sounds relaxing"] },
+      { "speaker": "B", "en": "Nice! Where did you go?", "ko": "좋네요! 어디로 갔어요?", "keys": ["Where did you go"] },
+      { "speaker": "A", "en": "We climbed a mountain near the city. The view was amazing.", "ko": "도시 근처 산에 올랐어요. 경치가 정말 끝내줬어요.", "keys": ["The view was amazing"] },
+      { "speaker": "B", "en": "I've been meaning to try hiking. Mind if I join next time?", "ko": "저도 등산 해보려고 했었는데. 다음에 같이 가도 될까요?", "keys": ["been meaning to", "Mind if I join"] },
+      { "speaker": "A", "en": "Of course! The more, the merrier.", "ko": "물론이죠! 사람은 많을수록 좋죠.", "keys": ["The more, the merrier"] },
+      { "speaker": "B", "en": "Great. By the way, are you ready for the meeting this afternoon?", "ko": "좋아요. 그런데 오늘 오후 회의 준비는 됐어요?", "keys": ["By the way"] }
+    ],
+    "vocab": [
+      { "word": "stay in", "meaning": "(외출 안 하고) 집에 있다", "example": "Let's just stay in tonight.", "exampleKo": "오늘 밤은 그냥 집에 있자." },
+      { "word": "catch up on", "meaning": "밀린 것을 따라잡다", "example": "I need to catch up on my emails.", "exampleKo": "밀린 이메일 처리해야 해." },
+      { "word": "Sounds ~", "meaning": "~하게 들리네요, ~하겠네요", "example": "Sounds like a plan!", "exampleKo": "좋은 계획이네!" },
+      { "word": "have been meaning to", "meaning": "(전부터) ~하려고 했었다", "example": "I've been meaning to call you.", "exampleKo": "너한테 전화하려고 했었어." },
+      { "word": "Mind if I ~?", "meaning": "제가 ~해도 될까요?", "example": "Mind if I sit here?", "exampleKo": "여기 앉아도 될까요?" },
+      { "word": "The more, the merrier", "meaning": "많을수록 더 즐겁다", "example": "Bring your friends. The more, the merrier!", "exampleKo": "친구들 데려와. 많을수록 좋지!" }
+    ]
+  },
+  {
+    "id": 5, "title": "AI로 일 잘하기", "titleEn": "Working Smarter with AI", "level": 3,
+    "situation": "AI 도구로 일하는 동료에게 요령을 물어봐요. 요즘 회사에서 가장 핫한 주제!",
+    "roles": { "A": "동료", "B": "AI 고수" },
+    "lines": [
+      { "speaker": "A", "en": "How do you get through so much work these days?", "ko": "요즘 어떻게 그렇게 많은 일을 다 해내요?", "keys": ["get through"] },
+      { "speaker": "B", "en": "Honestly, I use AI tools to handle the boring stuff.", "ko": "솔직히, 지루한 일은 AI 도구로 처리해요.", "keys": ["handle the boring stuff"] },
+      { "speaker": "A", "en": "Like what? Can you give me an example?", "ko": "예를 들면요? 예시 하나 들어 줄래요?", "keys": ["give me an example"] },
+      { "speaker": "B", "en": "I ask a chatbot to summarize long reports and draft my emails.", "ko": "챗봇한테 긴 보고서 요약이랑 이메일 초안 작성을 맡겨요.", "keys": ["summarize", "draft"] },
+      { "speaker": "A", "en": "Isn't it risky to trust everything it says?", "ko": "걔가 하는 말을 다 믿는 건 위험하지 않아요?", "keys": ["risky"] },
+      { "speaker": "B", "en": "Good point. I always double-check the facts before I send anything.", "ko": "좋은 지적이에요. 뭘 보내기 전에 항상 사실을 다시 확인해요.", "keys": ["double-check"] },
+      { "speaker": "A", "en": "That makes sense. Could you show me how to write a good prompt?", "ko": "일리 있네요. 좋은 프롬프트 쓰는 법 좀 알려 줄래요?", "keys": ["makes sense", "prompt"] },
+      { "speaker": "B", "en": "Sure. The key is to be specific about what you want.", "ko": "그럼요. 핵심은 원하는 걸 구체적으로 말하는 거예요.", "keys": ["The key is", "specific"] }
+    ],
+    "vocab": [
+      { "word": "get through", "meaning": "(많은 일을) 해내다, 끝내다", "example": "I got through all my tasks today.", "exampleKo": "오늘 할 일 다 끝냈어." },
+      { "word": "handle", "meaning": "처리하다, 다루다", "example": "Can you handle this project?", "exampleKo": "이 프로젝트 맡아 줄 수 있어?" },
+      { "word": "summarize", "meaning": "요약하다", "example": "Please summarize this article.", "exampleKo": "이 기사 좀 요약해 줘." },
+      { "word": "draft", "meaning": "초안을 쓰다; 초안", "example": "I drafted the proposal last night.", "exampleKo": "어젯밤에 제안서 초안을 썼어." },
+      { "word": "double-check", "meaning": "재확인하다", "example": "Let me double-check the numbers.", "exampleKo": "숫자 다시 확인해 볼게." },
+      { "word": "That makes sense", "meaning": "일리 있네요, 이해돼요", "example": "Oh, that makes sense now.", "exampleKo": "아, 이제 이해된다." },
+      { "word": "be specific", "meaning": "구체적으로 말하다", "example": "Can you be more specific?", "exampleKo": "좀 더 구체적으로 말해 줄래요?" }
+    ]
+  }
+]
+</script>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+<script>
+// 라이브러리 로드 실패 시 안내
+setTimeout(function () {
+  if (!window.React || !window.__APP_STARTED) {
+    document.getElementById('root').innerHTML = '<div style="padding:32px;font-family:sans-serif;text-align:center;color:#4A4A55">앱을 불러오지 못했어요.<br>인터넷 연결을 확인하고 새로고침해 주세요.</div>';
+  }
+}, 12000);
+</script>
+</body>
+</html>
