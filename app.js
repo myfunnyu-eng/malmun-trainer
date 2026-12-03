@@ -129,7 +129,9 @@
        4) 음성 합성(TTS)
        ========================================================= */
     const TTS = {
-        voice: null, voiceURI: '',
+        voice: null, voiceURI: '', durs: {},
+        // 원어민 발화 시간(초): 실제 재생 시간을 쓰고, 없으면 분당 160단어 기준으로 추정
+        refDuration(text) { return this.durs[text + '@1'] || Math.max(0.8, text.split(/\s+/).filter(Boolean).length * 60 / 160); },
         voices() { return HAS_TTS ? speechSynthesis.getVoices().filter(v => /^en(-|_|$)/i.test(v.lang)) : []; },
         pick() {
             const vs = this.voices();
@@ -154,13 +156,19 @@
                 u.rate = rate;
                 if (this.voice)
                     u.voice = this.voice;
-                let done = false;
-                const fin = () => { if (!done) {
+                let done = false, t0 = 0;
+                const fin = (ok) => { if (!done) {
                     done = true;
+                    if (ok === true && t0) {
+                        const d = (performance.now() - t0) / 1000;
+                        if (d > 0.3)
+                            TTS.durs[text + '@' + rate] = d;
+                    }
                     res();
                 } };
-                u.onend = fin;
-                u.onerror = fin;
+                u.onstart = () => { t0 = performance.now(); };
+                u.onend = () => fin(true);
+                u.onerror = () => fin(false);
                 setTimeout(fin, text.length * 85 / rate + 2500); // 일부 안드로이드에서 onend 누락 대비
                 speechSynthesis.speak(u);
             });
@@ -223,7 +231,10 @@
                 r.interimResults = true;
                 r.continuous = false;
                 r.maxAlternatives = 1;
-                let fin = '', inter = '', err = null;
+                let fin = '', inter = '', err = null, tS = 0, tE = 0, tFirst = 0, tLast = 0;
+                const meta = () => { const s = tS || tFirst, e = tE || tLast; return s && e && e > s ? { dur: (e - s) / 1000 + (tE ? 0 : 0.4) } : {}; };
+                r.onspeechstart = () => { tS = performance.now(); };
+                r.onspeechend = () => { tE = performance.now(); };
                 const me = { kind: 'native', stop: () => { try {
                         r.stop();
                     }
@@ -234,6 +245,10 @@
                 r.onresult = ev => {
                     fin = '';
                     inter = '';
+                    const now = performance.now();
+                    if (!tFirst)
+                        tFirst = now - 300;
+                    tLast = now;
                     for (let i = 0; i < ev.results.length; i++) {
                         const t = ev.results[i][0].transcript;
                         if (ev.results[i].isFinal)
@@ -253,7 +268,7 @@
                 };
                 r.onend = () => { if (cur === me)
                     cur = null; if (!me.dead)
-                    onDone((fin + inter).trim(), err); };
+                    onDone((fin + inter).trim(), err, meta()); };
                 cur = me;
                 try {
                     r.start();
@@ -265,8 +280,10 @@
                 return;
             }
             if (e === 'dictation') {
-                let acc = '', part = '', timer = null;
+                let acc = '', part = '', timer = null, tFirst = 0, tLast = 0;
                 const me = { kind: 'dict', seen: false, stopping: false };
+                const stamp = () => { const n = performance.now(); if (!tFirst)
+                    tFirst = n - 300; tLast = n; };
                 const finish = (reason) => {
                     clearTimeout(timer);
                     if (cur === me)
@@ -275,11 +292,11 @@
                         return;
                     me.dead = true;
                     const text = (acc + ' ' + part).trim();
-                    onDone(text, (reason === 'not_granted') ? 'not-allowed' : (!text ? 'no-speech' : null));
+                    onDone(text, (reason === 'not_granted') ? 'not-allowed' : (!text ? 'no-speech' : null), tFirst && tLast > tFirst ? { dur: (tLast - tFirst) / 1000 + 0.3 } : {});
                 };
                 const bump = (ms) => { clearTimeout(timer); timer = setTimeout(() => me.stop(), ms); };
-                me.partial = t => { part = t; onInterim((acc + ' ' + t).trim()); bump(1600); };
-                me.final = t => { acc = (acc + ' ' + t).trim(); part = ''; onInterim(acc); bump(1300); };
+                me.partial = t => { stamp(); part = t; onInterim((acc + ' ' + t).trim()); bump(1600); };
+                me.final = t => { stamp(); acc = (acc + ' ' + t).trim(); part = ''; onInterim(acc); bump(1300); };
                 me.idle = reason => finish(reason);
                 me.stop = () => { me.stopping = true; dict.stop().catch(() => { }).finally(() => setTimeout(() => { if (cur === me)
                     finish(); }, 400)); };
@@ -339,17 +356,19 @@
             setListening(true);
             Speech.start({
                 onInterim: t => alive.current && setInterim(t),
-                onDone: (text, err) => {
+                onDone: (text, err, meta) => {
                     if (!alive.current)
                         return;
                     setListening(false);
+                    if (!text && (!err || err === 'aborted'))
+                        err = 'no-speech';
                     if (err && err !== 'aborted') {
                         if (err === 'not-allowed' && Speech.blocked)
                             setError('미리보기 화면에서는 다른 방식으로 듣기를 시도할게요. 마이크 버튼을 한 번 더 눌러 주세요.');
                         else if (!(err === 'no-speech' && text))
                             setError(ERR_MSG[err] || ('음성 인식 오류: ' + err));
                     }
-                    onDone(text, err);
+                    onDone(text, err, meta || {});
                 }
             });
         }, []);
@@ -879,6 +898,38 @@
     /* =========================================================
        10) Step 1. 쉐도잉
        ========================================================= */
+    // 말하기 속도 일치율: 원어민 발화 시간과 내 발화 시간 비교
+    function speedMatch(text, dur) {
+        if (!dur)
+            return null;
+        const ref = TTS.refDuration(text);
+        const ratio = dur / ref;
+        const pct = Math.round(Math.max(0, Math.min(100, 100 - Math.abs(ratio - 1) * 100)));
+        const label = ratio > 1.15 ? '조금 느려요. 원어민처럼 이어서 말해 보세요' : ratio < 0.85 ? '조금 빨라요. 또박또박 말해 보세요' : '원어민과 속도가 비슷해요';
+        return { pct, ref, dur, label };
+    }
+    function SpeedRow({ sp }) {
+        if (!sp)
+            return null;
+        return (React.createElement("div", { className: "mt-3" },
+            React.createElement("div", { className: "flex items-end justify-between mb-1.5" },
+                React.createElement("span", { className: "text-[13px] text-ink-2 font-medium flex items-center gap-1" },
+                    React.createElement(Icon, { name: "timer", size: 14 }),
+                    "\uC18D\uB3C4 \uC77C\uCE58\uC728"),
+                React.createElement("span", { className: "font-en font-extrabold text-[22px] leading-none" },
+                    sp.pct,
+                    React.createElement("span", { className: "text-sm" }, "%"))),
+            React.createElement("div", { className: "h-2.5 rounded-full bg-zinc-100 overflow-hidden" },
+                React.createElement("div", { className: `h-full rounded-full transition-all duration-700 ${sp.pct >= 80 ? 'bg-emerald-500' : sp.pct >= 60 ? 'bg-amber-400' : 'bg-rose-500'}`, style: { width: `${sp.pct}%` } })),
+            React.createElement("div", { className: "flex justify-between text-[12px] text-ink-3 mt-1" },
+                React.createElement("span", null,
+                    "\uC6D0\uC5B4\uBBFC ",
+                    sp.ref.toFixed(1),
+                    "\uCD08 \u00B7 \uB098 ",
+                    sp.dur.toFixed(1),
+                    "\uCD08"),
+                React.createElement("span", null, sp.label))));
+    }
     function Shadowing({ stage, onGoNext }) {
         const { data, update, touchDay } = useStore();
         const S = data.settings;
@@ -888,26 +939,40 @@
         const [recUrl, setRecUrl] = useState(null);
         const [recNote, setRecNote] = useState('');
         const [busy, setBusy] = useState(false);
+        const [speed, setSpeed] = useState(null);
+        const [advNote, setAdvNote] = useState('');
         const L = useListener();
         const engine = useEngine();
         const line = stage.lines[idx];
         const rec = stageRec(data, stage.id);
         const timer = useRef(null);
         const recording = useRef(false);
-        useEffect(() => { setResult(null); setHeard(''); setRecUrl(null); L.setError(null); clearTimeout(timer.current); }, [idx, stage.id]);
+        useEffect(() => { setResult(null); setHeard(''); setRecUrl(null); setSpeed(null); setAdvNote(''); L.setError(null); clearTimeout(timer.current); }, [idx, stage.id]);
         useEffect(() => () => { clearTimeout(timer.current); TTS.cancel(); }, []);
-        const grade = (text) => {
+        const grade = (text, meta = {}) => {
             setHeard(text);
-            if (!text)
+            if (!text) {
+                setResult(null);
+                setSpeed(null);
+                setAdvNote('');
                 return;
+            }
             const r = scoreSpeech(line.en, text);
             setResult(r);
+            setSpeed(speedMatch(line.en, meta.dur));
             touchDay();
             update(d => { const s = d.stages[stage.id] = stageRec(d, stage.id); s.lines[idx] = Math.max(s.lines[idx] || 0, r.score); });
             if (r.score >= 90)
                 Confetti.fire();
-            if (S.autoNext && r.score >= S.target && idx < stage.lines.length - 1)
-                timer.current = setTimeout(() => setIdx(i => i + 1), 1800);
+            const last = idx >= stage.lines.length - 1;
+            if (S.autoNext && r.score >= S.target && !last) {
+                setAdvNote('목표 달성! 잠시 후 다음 문장으로 넘어가요.');
+                timer.current = setTimeout(() => setIdx(i => i + 1), 2500);
+            }
+            else if (S.autoNext && !last)
+                setAdvNote(`목표 ${S.target}%에 못 미쳐서 이 문장에 머물러요. 다시 말하거나 오른쪽 화살표로 넘어가세요.`);
+            else
+                setAdvNote('');
         };
         const onMic = () => {
             if (L.listening) {
@@ -918,18 +983,21 @@
             setResult(null);
             setHeard('');
             const wantRec = S.record && CAN_RECORD && engine === 'native';
-            L.start(async (text, err) => {
+            L.start(async (text, err, meta) => {
+                const hadRec = recording.current;
                 if (recording.current) {
                     recording.current = false;
                     const u = await Rec.stop();
                     if (u)
                         setRecUrl(u);
                 }
-                if (err === 'audio-capture' && wantRec) {
+                // 일부 안드로이드 기기는 녹음 중이면 음성 인식이 아무것도 못 들어요 → 녹음을 끄고 안내
+                if (hadRec && (!text || err === 'audio-capture')) {
                     update(d => { d.settings.record = false; });
-                    setRecNote('이 기기는 녹음과 음성 인식을 동시에 못 해서 녹음을 껐어요. 다시 말해 보세요.');
+                    setRecNote('이 기기에서는 녹음과 음성 인식을 동시에 하면 인식이 안 돼서 "내 목소리 녹음"을 껐어요. 마이크를 다시 눌러 말해 보세요. (마이페이지에서 다시 켤 수 있어요)');
+                    L.setError(null);
                 }
-                grade(text);
+                grade(text, meta);
             });
             if (wantRec) {
                 recording.current = true;
@@ -978,6 +1046,8 @@
                 recNote && React.createElement(Notice, { tone: "info" }, recNote),
                 result && React.createElement("div", { className: "pop" },
                     React.createElement(Gauge, { score: result.score, target: S.target }),
+                    React.createElement(SpeedRow, { sp: speed }),
+                    advNote && React.createElement("p", { className: "text-center text-[13px] text-ink-3 mt-2" }, advNote),
                     React.createElement("p", { className: "text-center text-[15px] font-bold mt-2" }, result.score >= 90 ? '완벽해요! 원어민 같아요!' : result.score >= S.target ? '좋아요! 목표 달성' : result.score >= 50 ? '거의 다 왔어요. 빨간 단어를 다시 들어 보세요' : '천천히 듣고 다시 해 봐요')),
                 recUrl && React.createElement("div", { className: "grid grid-cols-2 gap-2" },
                     React.createElement("button", { onClick: () => playUrl(recUrl), className: "h-11 rounded-xl bg-brand-50 text-brand-700 font-bold flex items-center justify-center gap-1.5" },
@@ -1104,6 +1174,7 @@
         const retry = () => { clearTimeout(advTimer.current); setResults(r => { const n = { ...r }; delete n[idx]; return n; }); setPhase('user'); setHeard(''); };
         const next = () => { clearTimeout(advTimer.current); setIdx(i => i + 1); };
         const shown = lines.slice(0, Math.min(idx + 1, lines.length));
+        const prevAi = idx > 0 && idx < lines.length && lines[idx - 1].speaker !== userRole ? lines[idx - 1] : null;
         const hideSets = useMemo(() => lines.map(l => keyWordIndexes(l.en, l.keys)), [stage.id]);
         return (React.createElement("div", { className: "flex flex-col gap-3" },
             React.createElement("div", { ref: listRef, className: "bg-white rounded-3xl border border-zinc-100 shadow-sm p-3 space-y-3 max-h-[46vh] overflow-y-auto" }, shown.map((l, i) => {
@@ -1112,11 +1183,15 @@
                 const active = i === idx;
                 return (React.createElement("div", { key: i, className: `flex ${mine ? 'justify-end' : 'justify-start'}` },
                     React.createElement("div", { className: `max-w-[86%] rounded-2xl px-3.5 py-2.5 ${mine ? 'bg-brand-50 border border-brand-100' : 'bg-zinc-100'} ${active ? 'ring-2 ring-offset-1 ' + (mine ? 'ring-brand-500' : 'ring-sky2') : ''}` },
-                        React.createElement("div", { className: "text-[11px] text-ink-3 mb-0.5" },
-                            l.speaker,
-                            " \u00B7 ",
-                            stage.roles[l.speaker],
-                            mine ? ' (나)' : ' (AI)'),
+                        React.createElement("div", { className: "text-[11px] text-ink-3 mb-0.5 flex items-center gap-1" },
+                            React.createElement("span", null,
+                                l.speaker,
+                                " \u00B7 ",
+                                stage.roles[l.speaker],
+                                mine ? ' (나)' : ' (AI)'),
+                            (!mine || r) && phase !== 'ai' && React.createElement("button", { onClick: () => { if (L.listening)
+                                    return; TTS.speak(l.en, mine ? 1 : rate); }, "aria-label": "\uC774 \uB300\uC0AC \uB2E4\uC2DC \uB4E3\uAE30", className: "ml-auto -my-1 w-8 h-8 rounded-full grid place-items-center text-sky2 active:bg-white" },
+                                React.createElement(Icon, { name: "volume", size: 16 }))),
                         mine && blind === 'ko' && !r ? React.createElement("p", { className: "text-[16px] font-bold text-ink" }, l.ko)
                             : React.createElement(WordDiff, { text: l.en, result: mine && r && !r.timeout ? r : null, mode: mine ? blind : 'full', hideSet: hideSets[i], className: "text-[17px] font-semibold" }),
                         (blind !== 'ko' || !mine || r) && React.createElement("p", { className: "text-[13px] text-ink-3 mt-0.5" }, l.ko),
@@ -1140,6 +1215,9 @@
                                 "\uCD08")),
                         React.createElement("div", { className: "h-2 rounded-full bg-zinc-100 overflow-hidden" },
                             React.createElement("div", { className: `h-full ${left < 2 ? 'bg-rose-500' : 'bg-brand-500'}`, style: { width: `${(left / timeLimit) * 100}%`, transition: 'width .1s linear' } }))),
+                    prevAi && phase === 'user' && !L.listening && React.createElement("button", { onClick: () => TTS.speak(prevAi.en, rate), className: "w-full h-11 rounded-xl bg-sky-50 text-sky2 font-bold flex items-center justify-center gap-1.5 text-[14px]" },
+                        React.createElement(Icon, { name: "repeat", size: 16 }),
+                        "\uC0C1\uB300 \uB300\uC0AC \uB2E4\uC2DC \uB4E3\uAE30"),
                     React.createElement("div", { className: "flex justify-center" }, engine === 'none' ? React.createElement(TypeFallback, { onSubmit: grade }) : phase === 'user' ? React.createElement(MicButton, { listening: L.listening, onClick: onMic, label: "\uB0B4 \uCC28\uB840! \uB20C\uB7EC\uC11C \uB9D0\uD558\uAE30" }) : null),
                     (L.listening || heard) && React.createElement("p", { className: "text-center text-[14px] text-ink-2" }, L.listening ? (L.interim || '듣는 중…') : `인식: ${heard}`),
                     L.error && React.createElement(Notice, { tone: "error" }, L.error),
@@ -1408,12 +1486,15 @@
         const [i, setI] = useState(0);
         const [flip, setFlip] = useState(false);
         const [test, setTest] = useState(null);
+        const [showEx, setShowEx] = useState(false);
+        const advTimer = useRef(null);
         const L = useListener();
         const engine = useEngine();
         const list = ALL_VOCAB.filter(v => (stageF === 'all' || v.stageId === stageF) && (!weakOnly || data.weak[v.key]));
         const v = list[Math.min(i, list.length - 1)];
         useEffect(() => { setI(0); }, [stageF, weakOnly]);
-        useEffect(() => { setFlip(false); setTest(null); }, [i, stageF, weakOnly]);
+        useEffect(() => { setFlip(false); setTest(null); setShowEx(false); clearTimeout(advTimer.current); }, [i, stageF, weakOnly]);
+        useEffect(() => () => clearTimeout(advTimer.current), []);
         const target = v ? v.word.replace(/~/g, ' ').replace(/\(.*?\)/g, '') : '';
         const grade = text => {
             if (!text || !v) {
@@ -1429,6 +1510,15 @@
                 d.weak[v.key] = true; });
             if (r.score >= 90)
                 Confetti.fire();
+            // 통과하면 자동으로 다음 카드 (취약 단어 보기에서는 통과한 카드가 목록에서 빠지므로 같은 위치 유지)
+            if (data.settings.autoNext && r.score >= 80)
+                advTimer.current = setTimeout(() => { if (weakOnly) {
+                    setTest(null);
+                    setFlip(false);
+                    setShowEx(false);
+                }
+                else
+                    setI(x => Math.min(list.length - 1, x + 1)); }, 1600);
         };
         const onMic = () => { if (L.listening) {
             L.stop();
@@ -1478,13 +1568,20 @@
                             React.createElement("div", { className: "text-[12px] text-white/50 mt-4 mb-1" }, "\uC608\uBB38"),
                             React.createElement("div", { className: "font-en text-[17px] font-semibold" }, v.example),
                             React.createElement("div", { className: "text-[14px] text-white/70 mt-1" }, v.exampleKo)))),
-                React.createElement("div", { className: "grid grid-cols-3 gap-2" },
+                showEx && React.createElement("div", { className: "pop bg-white rounded-2xl border border-zinc-100 p-4" },
+                    React.createElement("div", { className: "text-[12px] text-ink-3 mb-1" }, "\uC608\uBB38"),
+                    React.createElement("p", { className: "font-en text-[18px] font-semibold leading-snug" }, v.example),
+                    React.createElement("p", { className: "text-[14px] text-ink-2 mt-1" }, v.exampleKo)),
+                React.createElement("div", { className: "grid grid-cols-4 gap-2" },
                     React.createElement("button", { onClick: () => TTS.speak(target), className: "h-12 rounded-2xl bg-white border border-zinc-200 flex items-center justify-center gap-1.5 text-[14px] font-medium" },
                         React.createElement(Icon, { name: "volume", size: 17 }),
                         "\uB2E8\uC5B4"),
                     React.createElement("button", { onClick: () => TTS.speak(v.example), className: "h-12 rounded-2xl bg-white border border-zinc-200 flex items-center justify-center gap-1.5 text-[14px] font-medium" },
                         React.createElement(Icon, { name: "volume", size: 17 }),
                         "\uC608\uBB38"),
+                    React.createElement("button", { onClick: () => setShowEx(s => !s), "aria-pressed": showEx, className: `h-12 rounded-2xl border flex items-center justify-center gap-1.5 text-[14px] font-medium ${showEx ? 'bg-ink text-white border-ink' : 'bg-white border-zinc-200'}` },
+                        React.createElement(Icon, { name: "eye", size: 17 }),
+                        showEx ? '닫기' : '보기'),
                     React.createElement("button", { onClick: () => update(d => { if (d.weak[v.key])
                             delete d.weak[v.key];
                         else
@@ -1492,7 +1589,9 @@
                         React.createElement(Icon, { name: "star", size: 17, fill: data.weak[v.key] ? 'currentColor' : 'none' }),
                         data.weak[v.key] ? '취약' : '체크')),
                 React.createElement("div", { className: "bg-white rounded-3xl border border-zinc-100 p-4 space-y-3" },
-                    React.createElement("div", { className: "text-[13px] font-bold text-ink-2 text-center" }, "\uBC1C\uC74C \uD14C\uC2A4\uD2B8 \u00B7 80% \uC774\uC0C1\uC774\uBA74 \uD1B5\uACFC"),
+                    React.createElement("div", { className: "text-[13px] font-bold text-ink-2 text-center" },
+                        "\uBC1C\uC74C \uD14C\uC2A4\uD2B8 \u00B7 80% \uC774\uC0C1\uC774\uBA74 \uD1B5\uACFC",
+                        data.settings.autoNext ? ' · 통과하면 다음 카드로' : ''),
                     React.createElement("div", { className: "flex justify-center" }, engine === 'none' ? React.createElement(TypeFallback, { onSubmit: grade }) : React.createElement(MicButton, { size: "sm", listening: L.listening, onClick: onMic, label: "\uB2E8\uC5B4\uB97C \uB9D0\uD574 \uBCF4\uC138\uC694" })),
                     L.listening && React.createElement("p", { className: "text-center text-[14px] text-ink-2" }, L.interim || '듣는 중…'),
                     L.error && React.createElement(Notice, { tone: "error" }, L.error),
