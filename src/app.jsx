@@ -586,8 +586,15 @@ const Confetti = (() => {
   return { Layer, fire: () => fireFn() };
 })();
 
-function MicButton({ listening, onClick, disabled, size = 'lg', label }) {
+function MicButton({ listening, onClick, disabled, size = 'lg', label, bare }) {
   const dim = size === 'lg' ? 'w-20 h-20' : 'w-14 h-14';
+  if (bare) return (
+    <button onClick={onClick} disabled={disabled} aria-label={listening ? '듣기 멈추기' : '말하기 시작'}
+      className={`relative shrink-0 w-[72px] h-[72px] rounded-full flex items-center justify-center text-white shadow-lg transition active:scale-95 ${disabled ? 'bg-zinc-300' : listening ? 'bg-brand-600' : 'bg-brand-500'}`}>
+      {listening && <><span className="ring" /><span className="ring d2" /><span className="ring d3" /></>}
+      <span className="relative"><Icon name={listening ? 'stop' : 'mic'} size={30} fill={listening ? 'currentColor' : 'none'} /></span>
+    </button>
+  );
   return (
     <div className="flex flex-col items-center gap-2">
       <button onClick={onClick} disabled={disabled} aria-label={listening ? '듣기 멈추기' : '말하기 시작'}
@@ -606,14 +613,13 @@ function Gauge({ score, target }) {
   return (
     <div>
       <div className="flex items-end justify-between mb-1.5">
-        <span className="text-[13px] text-ink-2 font-medium">일치율</span>
-        <span className="font-en font-extrabold text-[32px] leading-none">{score}<span className="text-lg">%</span></span>
+        <span className="text-[13px] text-ink-2 font-medium">일치율 <span className="text-ink-3 font-normal">· 목표 {target}%</span></span>
+        <span className="font-en font-extrabold text-[28px] leading-none">{score}<span className="text-base">%</span></span>
       </div>
       <div className="relative h-3.5 rounded-full bg-zinc-100 overflow-hidden">
         <div className={`h-full rounded-full ${color} transition-all duration-700 ease-out`} style={{ width: `${score}%` }} />
         <div className="absolute top-0 bottom-0 w-0.5 bg-ink/40" style={{ left: `${target}%` }} title="목표" />
       </div>
-      <div className="text-[12px] text-ink-3 mt-1 text-right">목표 {target}%</div>
     </div>
   );
 }
@@ -689,7 +695,7 @@ function speedMatch(text, dur) {
 function SpeedRow({ sp }) {
   if (!sp) return null;
   return (
-    <div className="mt-3">
+    <div className="mt-2.5">
       <div className="flex items-end justify-between mb-1.5">
         <span className="text-[13px] text-ink-2 font-medium flex items-center gap-1"><Icon name="timer" size={14} />속도 일치율</span>
         <span className="font-en font-extrabold text-[22px] leading-none">{sp.pct}<span className="text-sm">%</span></span>
@@ -757,55 +763,55 @@ function Shadowing({ stage, onGoNext }) {
 
   const done = idx === stage.lines.length - 1 && result;
   const avg = stageStats(data, stage.id).shadow;
+  const resultRef = useRef(null);
+  useEffect(() => { if ((result || L.error || L.listening) && resultRef.current) resultRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, [result, L.error, L.listening]);
+  const sideBtn = 'flex-1 h-14 rounded-2xl bg-white border border-zinc-200 flex flex-col items-center justify-center text-[12px] font-medium text-ink-2 active:bg-zinc-50';
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between text-[13px] text-ink-3">
-        <span>문장 {idx + 1} / {stage.lines.length}</span>
-        <div className="flex gap-1">{stage.lines.map((_, i) => <span key={i} className={`w-5 h-1.5 rounded-full ${i === idx ? 'bg-brand-500' : (rec.lines[i] || 0) >= S.target ? 'bg-emerald-400' : (rec.lines[i] != null ? 'bg-amber-300' : 'bg-zinc-200')}`} />)}</div>
-      </div>
-
-      <div className="bg-white rounded-3xl p-5 shadow-sm border border-zinc-100">
-        <div className="flex items-center gap-2 mb-3">
-          <span className={`w-7 h-7 rounded-full grid place-items-center text-[13px] font-bold text-white ${line.speaker === 'A' ? 'bg-sky2' : 'bg-brand-500'}`}>{line.speaker}</span>
-          <span className="text-[13px] text-ink-3">{stage.roles[line.speaker]}</span>
-          {rec.lines[idx] != null && <span className="ml-auto text-[12px] text-ink-3">최고 <b className="font-en text-ink">{rec.lines[idx]}%</b></span>}
+    <div className="space-y-3">
+      {/* 1. 영어 문장 */}
+      <div className="bg-white rounded-3xl px-4 py-4 shadow-sm border border-zinc-100">
+        <div className="flex items-center gap-2 mb-2">
+          <span className={`w-6 h-6 rounded-full grid place-items-center text-[12px] font-bold text-white ${line.speaker === 'A' ? 'bg-sky2' : 'bg-brand-500'}`}>{line.speaker}</span>
+          <span className="text-[12px] text-ink-3">{stage.roles[line.speaker]} · {idx + 1}/{stage.lines.length}</span>
+          <div className="ml-auto flex gap-0.5">{stage.lines.map((_, i) => <span key={i} className={`w-3 h-1.5 rounded-full ${i === idx ? 'bg-brand-500' : (rec.lines[i] || 0) >= S.target ? 'bg-emerald-400' : (rec.lines[i] != null ? 'bg-amber-300' : 'bg-zinc-200')}`} />)}</div>
         </div>
-        <WordDiff text={line.en} result={result} className="text-[24px] font-bold" />
-        <p className="text-[15px] text-ink-2 mt-2">{line.ko}</p>
-        {line.keys && line.keys.length > 0 && <div className="flex flex-wrap gap-1.5 mt-3">{line.keys.map(k => <span key={k} className="text-[12px] px-2 py-1 rounded-lg bg-brand-50 text-brand-700 font-medium">{k}</span>)}</div>}
+        <WordDiff text={line.en} result={result} className="text-[22px] font-bold" />
+        <p className="text-[14px] text-ink-2 mt-1.5">{line.ko}</p>
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
-        <button onClick={() => listen(1)} className="h-12 rounded-2xl bg-white border border-zinc-200 flex items-center justify-center gap-2 font-medium text-[15px]"><Icon name="volume" size={18} />원어민 듣기</button>
-        <button onClick={() => listen(0.7)} className="h-12 rounded-2xl bg-white border border-zinc-200 flex items-center justify-center gap-2 font-medium text-[15px]"><Icon name="turtle" size={18} />천천히 듣기</button>
+      {/* 2. 듣기 · 마이크 · 천천히 */}
+      <div className="flex items-center gap-3">
+        <button onClick={() => listen(1)} className={sideBtn}><Icon name="volume" size={18} />원어민 듣기</button>
+        {engine === 'none' ? null : <MicButton bare listening={L.listening} onClick={onMic} />}
+        <button onClick={() => listen(0.7)} className={sideBtn}><Icon name="turtle" size={18} />천천히 듣기</button>
       </div>
+      {engine === 'none' && <TypeFallback onSubmit={grade} />}
 
-      <div className="bg-white rounded-3xl p-5 shadow-sm border border-zinc-100 space-y-4">
-        <div className="flex justify-center">
-          {engine === 'none' ? <TypeFallback onSubmit={grade} /> : <MicButton listening={L.listening} onClick={onMic} label="듣고 나서 따라 말해 보세요" />}
-        </div>
-        {(L.listening || heard) && <div className="text-center text-[15px] text-ink-2 min-h-[24px]"><span className="text-ink-3 text-[12px] block">인식된 문장</span>{L.listening ? (L.interim || '듣는 중…') : heard}</div>}
+      {/* 3. 결과: 일치율 · 속도 · 인식된 문장 */}
+      <div ref={resultRef} className="space-y-2">
+        {(L.listening || heard) && <p className="text-center text-[14px] text-ink-2">{L.listening ? (L.interim || '듣는 중…') : <><span className="text-ink-3">인식: </span>{heard}</>}</p>}
         {L.error && <Notice tone="error">{L.error}</Notice>}
         {recNote && <Notice tone="info">{recNote}</Notice>}
-        {result && <div className="pop"><Gauge score={result.score} target={S.target} />
+        {result && <div className="pop bg-white rounded-3xl px-4 py-3.5 shadow-sm border border-zinc-100">
+          <Gauge score={result.score} target={S.target} />
           <SpeedRow sp={speed} />
-          {advNote && <p className="text-center text-[13px] text-ink-3 mt-2">{advNote}</p>}
-          <p className="text-center text-[15px] font-bold mt-2">{result.score >= 90 ? '완벽해요! 원어민 같아요!' : result.score >= S.target ? '좋아요! 목표 달성' : result.score >= 50 ? '거의 다 왔어요. 빨간 단어를 다시 들어 보세요' : '천천히 듣고 다시 해 봐요'}</p>
+          <p className="text-center text-[14px] font-bold mt-2.5">{result.score >= 90 ? '완벽해요! 원어민 같아요!' : result.score >= S.target ? '좋아요! 목표 달성' : result.score >= 50 ? '거의 다 왔어요. 빨간 단어를 다시 들어 보세요' : '천천히 듣고 다시 해 봐요'}</p>
+          {advNote && <p className="text-center text-[12px] text-ink-3 mt-1">{advNote}</p>}
+          {recUrl && <div className="grid grid-cols-2 gap-2 mt-3">
+            <button onClick={() => playUrl(recUrl)} className="h-10 rounded-xl bg-brand-50 text-brand-700 font-bold flex items-center justify-center gap-1.5 text-[14px]"><Icon name="play" size={15} />내 목소리</button>
+            <button onClick={compare} className="h-10 rounded-xl bg-ink text-white font-bold flex items-center justify-center gap-1.5 text-[14px]"><Icon name="headphones" size={15} />번갈아 듣기</button>
+          </div>}
         </div>}
-        {recUrl && <div className="grid grid-cols-2 gap-2">
-          <button onClick={() => playUrl(recUrl)} className="h-11 rounded-xl bg-brand-50 text-brand-700 font-bold flex items-center justify-center gap-1.5"><Icon name="play" size={16} />내 목소리</button>
-          <button onClick={compare} className="h-11 rounded-xl bg-ink text-white font-bold flex items-center justify-center gap-1.5"><Icon name="headphones" size={16} />번갈아 듣기</button>
-        </div>}
-        {!CAN_RECORD && S.record && <p className="text-[12px] text-ink-3 text-center">내 목소리 녹음은 이 미리보기 화면의 보안 정책 때문에 꺼져 있어요. 앱을 크롬에서 직접 열면 사용할 수 있어요.</p>}
       </div>
 
+      {/* 4. 이동 */}
       <div className="flex items-center gap-2">
-        <button onClick={() => setIdx(i => Math.max(0, i - 1))} disabled={idx === 0} className="h-12 w-12 rounded-2xl bg-white border border-zinc-200 grid place-items-center disabled:opacity-40" aria-label="이전 문장"><Icon name="left" /></button>
-        <button onClick={() => update(d => { d.settings.autoNext = !d.settings.autoNext; })} className={`flex-1 h-12 rounded-2xl border text-[14px] font-medium ${S.autoNext ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-white border-zinc-200 text-ink-2'}`}>
+        <button onClick={() => setIdx(i => Math.max(0, i - 1))} disabled={idx === 0} className="h-11 w-11 rounded-2xl bg-white border border-zinc-200 grid place-items-center disabled:opacity-40" aria-label="이전 문장"><Icon name="left" /></button>
+        <button onClick={() => update(d => { d.settings.autoNext = !d.settings.autoNext; })} className={`flex-1 h-11 rounded-2xl border text-[13px] font-medium ${S.autoNext ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-white border-zinc-200 text-ink-2'}`}>
           자동 넘김 {S.autoNext ? 'ON' : 'OFF'} · {S.target}% 이상
         </button>
-        <button onClick={() => setIdx(i => Math.min(stage.lines.length - 1, i + 1))} disabled={idx === stage.lines.length - 1} className="h-12 w-12 rounded-2xl bg-white border border-zinc-200 grid place-items-center disabled:opacity-40" aria-label="다음 문장"><Icon name="right" /></button>
+        <button onClick={() => setIdx(i => Math.min(stage.lines.length - 1, i + 1))} disabled={idx === stage.lines.length - 1} className="h-11 w-11 rounded-2xl bg-white border border-zinc-200 grid place-items-center disabled:opacity-40" aria-label="다음 문장"><Icon name="right" /></button>
       </div>
 
       {done && <div className="pop bg-ink text-white rounded-3xl p-5">
@@ -1054,22 +1060,23 @@ function StudyTab({ stageId, setStageId, step, setStep }) {
   const [picker, setPicker] = useState(false);
   useEffect(() => { TTS.cancel(); }, [step, stageId]);
   return (
-    <div className="space-y-4">
-      <button onClick={() => setPicker(p => !p)} className="w-full text-left bg-ink text-white rounded-3xl p-5 relative overflow-hidden">
-        <div className="absolute -right-6 -top-6 w-28 h-28 rounded-full bg-brand-500/90" />
-        <div className="absolute right-6 top-6 font-en font-extrabold text-[34px] leading-none text-white">{pad(stage.id)}</div>
-        <div className="text-[12px] text-white/60">Lv.{stage.level} · 스테이지 {stage.id} <span className="underline">바꾸기</span></div>
-        <div className="text-[22px] font-black mt-1 pr-20 leading-tight">{stage.title}</div>
-        <div className="font-en text-white/70 text-[14px]">{stage.titleEn}</div>
-        <p className="text-[13px] text-white/80 mt-2 pr-4">{stage.situation}</p>
+    <div className="space-y-3">
+      <button onClick={() => setPicker(p => !p)} className="w-full text-left bg-ink text-white rounded-2xl px-4 py-2.5 flex items-center gap-3">
+        <span className="w-10 h-10 rounded-full bg-brand-500 grid place-items-center font-en font-extrabold text-[16px] shrink-0">{pad(stage.id)}</span>
+        <span className="flex-1 min-w-0">
+          <span className="block text-[16px] font-black leading-tight truncate">{stage.title}</span>
+          <span className="block font-en text-white/60 text-[12px] truncate">Lv.{stage.level} · {stage.titleEn}</span>
+        </span>
+        <span className="text-[12px] text-white/70 underline shrink-0">바꾸기</span>
       </button>
+      {picker && <p className="text-[13px] text-ink-2 px-1">{stage.situation}</p>}
       {picker && <div className="bg-white rounded-3xl border border-zinc-100 p-2 pop max-h-[60vh] overflow-y-auto">
         {CONTENT.map(s => <button key={s.id} onClick={() => { setStageId(s.id); setPicker(false); setStep('shadow'); }} className={`w-full flex items-center gap-3 p-3 rounded-2xl text-left ${s.id === stage.id ? 'bg-brand-50' : ''}`}>
           <span className="font-en font-bold w-8 text-ink-3">{pad(s.id)}</span><span className="flex-1 font-medium">{s.title}</span><span className="font-en text-[13px] text-ink-3">{stageStats(data, s.id).best}%</span>
         </button>)}
       </div>}
-      <div className="grid grid-cols-3 gap-2 bg-white rounded-2xl p-1.5 border border-zinc-100">
-        {STEPS.map(([k, l, ic], i) => <button key={k} onClick={() => setStep(k)} className={`h-12 rounded-xl flex items-center justify-center gap-1.5 text-[14px] font-bold transition ${step === k ? 'bg-brand-500 text-white' : 'text-ink-2'}`}>
+      <div className="grid grid-cols-3 gap-1.5 bg-white rounded-2xl p-1 border border-zinc-100">
+        {STEPS.map(([k, l, ic], i) => <button key={k} onClick={() => setStep(k)} className={`h-10 rounded-xl flex items-center justify-center gap-1.5 text-[14px] font-bold transition ${step === k ? 'bg-brand-500 text-white' : 'text-ink-2'}`}>
           {st.steps[i] ? <Icon name="check" size={16} /> : <Icon name={ic} size={16} />}<span>{i + 1}. {l}</span>
         </button>)}
       </div>
