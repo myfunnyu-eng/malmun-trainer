@@ -1179,7 +1179,7 @@ function VocabTab() {
     const r = scoreSpeech(target, text); touchDay();
     setTest({ text, ...r });
     update(d => { if (r.score >= 80) delete d.weak[v.key]; else d.weak[v.key] = true; });
-    if (r.score >= 90) Confetti.fire();
+    if (r.score >= 80) { Tap.success(); Confetti.fire(); }
     // 통과하면 자동으로 다음 카드 (취약 단어 보기에서는 통과한 카드가 목록에서 빠지므로 같은 위치 유지)
     if (data.settings.autoNext && r.score >= 80) advTimer.current = setTimeout(() => { if (weakOnly) { setTest(null); setFlip(false); setShowEx(false); } else setI(x => Math.min(list.length - 1, x + 1)); }, 1600);
   };
@@ -1237,7 +1237,7 @@ function VocabTab() {
           {L.listening && <p className="text-center text-[14px] text-ink-2">{L.interim || '듣는 중…'}</p>}
           {L.error && <Notice tone="error">{L.error}</Notice>}
           {test && <div className={`pop text-center rounded-2xl py-2.5 font-bold ${test.score >= 80 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-600'}`}>
-            {test.score >= 80 ? `통과! ${test.score}%` : `${test.score}% · 취약 단어에 담았어요`}{test.text && <span className="block text-[12px] font-normal text-ink-3">인식: {test.text}</span>}
+            {test.score >= 80 ? `통과! ${test.score}% · 잘했어요!` : `${test.score}% · 취약 단어에 담았어요`}{test.text && <span className="block text-[12px] font-normal text-ink-3">인식: {test.text}</span>}
           </div>}
         </div>
         <div className="flex gap-2">
@@ -1434,7 +1434,23 @@ const Tap = (() => {
     play();
     if (navigator.vibrate) try { navigator.vibrate(8); } catch (x) {}
   }, { capture: true, passive: true });
-  return { set: v => { on = v !== false; } };
+  // 성공 효과음: 도-미-솔-높은 도 짧은 차임
+  function success() {
+    if (!on) return;
+    try {
+      if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+      if (ctx.state === 'suspended') ctx.resume();
+      const t0 = ctx.currentTime;
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+        const t = t0 + i * 0.09, o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'triangle'; o.frequency.setValueAtTime(f, t);
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + (i === 3 ? 0.6 : 0.25));
+        o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.65);
+      });
+      if (navigator.vibrate) navigator.vibrate([12, 40, 12]);
+    } catch (e) {}
+  }
+  return { set: v => { on = v !== false; }, success };
 })();
 
 window.__APP_STARTED = true;
