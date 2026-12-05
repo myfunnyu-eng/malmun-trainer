@@ -209,7 +209,7 @@ const Speech = (() => {
   }
   function stop() { if (cur) cur.stop(); }
   function abort() { if (cur) { const c = cur; cur = null; c.abort(); } }
-  return { start, stop, abort, engine, subscribe: f => { subs.add(f); return () => subs.delete(f); }, get blocked() { return nativeBlocked; } };
+  return { start, stop, abort, engine, subscribe: f => { subs.add(f); return () => subs.delete(f); }, get blocked() { return nativeBlocked; }, get listening() { return !!cur; } };
 })();
 
 const ERR_MSG = {
@@ -287,7 +287,7 @@ function playUrl(url) { return new Promise(res => { const a = new Audio(url); a.
    7) 저장소 (LocalStorage)
    ========================================================= */
 const STORE_KEY = 'malmun-trainer-v1';
-const DEFAULT_DATA = { stages: {}, weak: {}, days: [], settings: { target: 85, autoNext: true, record: true, voiceURI: '' } };
+const DEFAULT_DATA = { stages: {}, weak: {}, days: [], settings: { target: 85, autoNext: true, record: true, voiceURI: '', clickSound: true } };
 function loadData() {
   try { const d = JSON.parse(localStorage.getItem(STORE_KEY)); if (d) return { ...DEFAULT_DATA, ...d, settings: { ...DEFAULT_DATA.settings, ...(d.settings || {}) } }; } catch (e) {}
   return JSON.parse(JSON.stringify(DEFAULT_DATA));
@@ -1297,6 +1297,7 @@ function MyTab() {
         </div>
         <div className="divide-y divide-zinc-100">
           <Toggle on={S.autoNext} onChange={v => update(d => { d.settings.autoNext = v; })} label="목표 달성 시 자동으로 다음 문장" />
+          <Toggle on={S.clickSound !== false} onChange={v => update(d => { d.settings.clickSound = v; })} label="버튼 효과음·진동" desc="버튼을 누를 때 작은 '톡' 소리와 짧은 진동이 나요." />
           <Toggle on={S.record} onChange={v => update(d => { d.settings.record = v; })} label="내 목소리 녹음" desc="일부 기기는 녹음과 음성 인식을 동시에 못 해요. 인식이 안 되면 꺼 보세요." />
         </div>
         {voices.length > 0 && <div className="pt-3">
@@ -1370,6 +1371,7 @@ function App() {
     }, 1500);
   }, [data]);
   useEffect(() => { TTS.voiceURI = data.settings.voiceURI || ''; TTS.pick(); }, []);
+  useEffect(() => { Tap.set(data.settings.clickSound); }, [data.settings.clickSound]);
   useEffect(() => { TTS.cancel(); Speech.abort(); window.scrollTo(0, 0); }, [tab]);
   const update = useCallback(fn => setData(d => { const n = JSON.parse(JSON.stringify(d)); fn(n); return n; }), []);
   const touchDay = useCallback(() => update(d => { const t = dayStr(new Date()); if (!d.days.includes(t)) d.days.push(t); }), [update]);
@@ -1404,6 +1406,32 @@ function App() {
     </Store.Provider>
   );
 }
+
+// 버튼 누름 효과: 아주 작은 '톡' 소리 + 짧은 진동. 마이크로 듣는 중이거나 원어민 음성이 나오는 중에는 울리지 않아요.
+const Tap = (() => {
+  let ctx = null; let on = true;
+  function play() {
+    try {
+      if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+      if (ctx.state === 'suspended') ctx.resume();
+      const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(880, t); o.frequency.exponentialRampToValueAtTime(520, t + 0.05);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+      o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.08);
+    } catch (e) {}
+  }
+  document.addEventListener('pointerdown', e => {
+    if (!on) return;
+    const b = e.target.closest && e.target.closest('button,[role=switch],select');
+    if (!b || b.disabled) return;
+    const label = b.getAttribute('aria-label') || '';
+    if (/말하기 시작|듣기 멈추기/.test(label)) return; // 마이크 버튼은 녹음에 섞이지 않게 제외
+    if (Speech.listening || (HAS_TTS && speechSynthesis.speaking)) return;
+    play();
+    if (navigator.vibrate) try { navigator.vibrate(8); } catch (x) {}
+  }, { capture: true, passive: true });
+  return { set: v => { on = v !== false; } };
+})();
 
 window.__APP_STARTED = true;
 ReactDOM.createRoot(document.getElementById('root')).render(<App />);

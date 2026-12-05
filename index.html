@@ -53,7 +53,8 @@ body{margin:0;color:#17171C;-webkit-tap-highlight-color:transparent;overflow-x:c
 @keyframes pop{0%{transform:scale(.85);opacity:0}100%{transform:scale(1);opacity:1}}
 .pop{animation:pop .25s ease-out}
 .noscroll::-webkit-scrollbar{display:none}
-button{touch-action:manipulation}
+button{touch-action:manipulation;transition:transform .08s ease,filter .08s ease,background-color .15s ease}
+button:not(:disabled):active{transform:scale(.96);filter:brightness(.9)}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #2F6BFF;outline-offset:2px}
 @media (prefers-reduced-motion: reduce){.ring,.wave span,.pop{animation:none}.flip-in{transition:none}}
 </style>
