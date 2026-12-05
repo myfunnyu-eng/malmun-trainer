@@ -1198,9 +1198,10 @@
                             (!mine || r) && phase !== 'ai' && React.createElement("button", { onClick: () => { if (L.listening)
                                     return; TTS.speak(l.en, mine ? 1 : rate); }, "aria-label": "\uC774 \uB300\uC0AC \uB2E4\uC2DC \uB4E3\uAE30", className: "ml-auto -my-1 w-8 h-8 rounded-full grid place-items-center text-sky2 active:bg-white" },
                                 React.createElement(Icon, { name: "volume", size: 16 }))),
-                        mine && blind === 'ko' && !r ? React.createElement("p", { className: "text-[16px] font-bold text-ink" }, l.ko)
-                            : React.createElement(WordDiff, { text: l.en, result: mine && r && !r.timeout ? r : null, mode: mine ? blind : 'full', hideSet: hideSets[i], className: "text-[17px] font-semibold" }),
-                        (blind !== 'ko' || !mine || r) && React.createElement("p", { className: "text-[13px] text-ink-3 mt-0.5" }, l.ko),
+                        mine && blind === 'none' && !r ? React.createElement("p", { className: "text-[16px] font-bold text-ink-3 tracking-widest" }, l.en.split(/\s+/).map(() => '＿').join(' '))
+                            : mine && blind === 'ko' && !r ? React.createElement("p", { className: "text-[16px] font-bold text-ink" }, l.ko)
+                                : React.createElement(WordDiff, { text: l.en, result: mine && r && !r.timeout ? r : null, mode: mine ? blind : 'full', hideSet: hideSets[i], className: "text-[17px] font-semibold" }),
+                        ((blind !== 'ko' && blind !== 'none') || !mine || r) && React.createElement("p", { className: "text-[13px] text-ink-3 mt-0.5" }, l.ko),
                         mine && r && React.createElement("div", { className: `text-[12px] font-bold mt-1 ${r.timeout ? 'text-rose-500' : r.score >= S.target ? 'text-emerald-600' : 'text-amber-600'}` }, r.timeout ? '시간 초과' : `일치율 ${r.score}%`))));
             })),
             phase !== 'done' && React.createElement("div", { className: "bg-white rounded-3xl border border-zinc-100 shadow-sm p-4 space-y-3" },
@@ -1221,9 +1222,13 @@
                                 "\uCD08")),
                         React.createElement("div", { className: "h-2 rounded-full bg-zinc-100 overflow-hidden" },
                             React.createElement("div", { className: `h-full ${left < 2 ? 'bg-rose-500' : 'bg-brand-500'}`, style: { width: `${(left / timeLimit) * 100}%`, transition: 'width .1s linear' } }))),
-                    prevAi && phase === 'user' && !L.listening && React.createElement("button", { onClick: () => TTS.speak(prevAi.en, rate), className: "w-full h-11 rounded-xl bg-sky-50 text-sky2 font-bold flex items-center justify-center gap-1.5 text-[14px]" },
-                        React.createElement(Icon, { name: "repeat", size: 16 }),
-                        "\uC0C1\uB300 \uB300\uC0AC \uB2E4\uC2DC \uB4E3\uAE30"),
+                    phase === 'user' && !L.listening && React.createElement("div", { className: `grid gap-2 ${prevAi ? 'grid-cols-2' : 'grid-cols-1'}` },
+                        prevAi && React.createElement("button", { onClick: () => TTS.speak(prevAi.en, rate), className: "h-11 rounded-xl bg-sky-50 text-sky2 font-bold flex items-center justify-center gap-1.5 text-[14px]" },
+                            React.createElement(Icon, { name: "repeat", size: 16 }),
+                            "\uC0C1\uB300 \uB300\uC0AC \uB4E3\uAE30"),
+                        React.createElement("button", { onClick: () => TTS.speak(lines[idx].en, mode === 'speed' ? rate : 1), className: "h-11 rounded-xl bg-brand-50 text-brand-700 font-bold flex items-center justify-center gap-1.5 text-[14px]" },
+                            React.createElement(Icon, { name: "volume", size: 16 }),
+                            "\uB0B4 \uB300\uC0AC \uB4E3\uAE30")),
                     React.createElement("div", { className: "flex justify-center" }, engine === 'none' ? React.createElement(TypeFallback, { onSubmit: grade }) : phase === 'user' ? React.createElement(MicButton, { listening: L.listening, onClick: onMic, label: "\uB0B4 \uCC28\uB840! \uB20C\uB7EC\uC11C \uB9D0\uD558\uAE30" }) : null),
                     (L.listening || heard) && React.createElement("p", { className: "text-center text-[14px] text-ink-2" }, L.listening ? (L.interim || '듣는 중…') : `인식: ${heard}`),
                     L.error && React.createElement(Notice, { tone: "error" }, L.error),
@@ -1239,7 +1244,7 @@
     /* =========================================================
        12) Step 2. 역할극
        ========================================================= */
-    const BLINDS = [['full', '전체 대본'], ['hint', '빈칸 힌트'], ['ko', '한글만']];
+    const BLINDS = [['full', '전체 대본'], ['hint', '빈칸 힌트'], ['ko', '한글만'], ['none', '모두 가리기']];
     function RolePlay({ stage, onGoNext }) {
         const { data, update } = useStore();
         const [round, setRound] = useState(1);

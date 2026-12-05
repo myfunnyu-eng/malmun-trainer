@@ -915,9 +915,10 @@ function DialogueRunner({ stage, userRole, rate = 1, timeLimit = 0, blind = 'ful
                   <span>{l.speaker} · {stage.roles[l.speaker]}{mine ? ' (나)' : ' (AI)'}</span>
                   {(!mine || r) && phase !== 'ai' && <button onClick={() => { if (L.listening) return; TTS.speak(l.en, mine ? 1 : rate); }} aria-label="이 대사 다시 듣기" className="ml-auto -my-1 w-8 h-8 rounded-full grid place-items-center text-sky2 active:bg-white"><Icon name="volume" size={16} /></button>}
                 </div>
-                {mine && blind === 'ko' && !r ? <p className="text-[16px] font-bold text-ink">{l.ko}</p>
+                {mine && blind === 'none' && !r ? <p className="text-[16px] font-bold text-ink-3 tracking-widest">{l.en.split(/\s+/).map(() => '＿').join(' ')}</p>
+                  : mine && blind === 'ko' && !r ? <p className="text-[16px] font-bold text-ink">{l.ko}</p>
                   : <WordDiff text={l.en} result={mine && r && !r.timeout ? r : null} mode={mine ? blind : 'full'} hideSet={hideSets[i]} className="text-[17px] font-semibold" />}
-                {(blind !== 'ko' || !mine || r) && <p className="text-[13px] text-ink-3 mt-0.5">{l.ko}</p>}
+                {((blind !== 'ko' && blind !== 'none') || !mine || r) && <p className="text-[13px] text-ink-3 mt-0.5">{l.ko}</p>}
                 {mine && r && <div className={`text-[12px] font-bold mt-1 ${r.timeout ? 'text-rose-500' : r.score >= S.target ? 'text-emerald-600' : 'text-amber-600'}`}>{r.timeout ? '시간 초과' : `일치율 ${r.score}%`}</div>}
               </div>
             </div>
@@ -932,7 +933,10 @@ function DialogueRunner({ stage, userRole, rate = 1, timeLimit = 0, blind = 'ful
             <div className="flex justify-between text-[13px] mb-1"><span className="flex items-center gap-1 text-ink-2"><Icon name="timer" size={15} />남은 시간</span><b className={`font-en ${left < 2 ? 'text-rose-500' : ''}`}>{left.toFixed(1)}초</b></div>
             <div className="h-2 rounded-full bg-zinc-100 overflow-hidden"><div className={`h-full ${left < 2 ? 'bg-rose-500' : 'bg-brand-500'}`} style={{ width: `${(left / timeLimit) * 100}%`, transition: 'width .1s linear' }} /></div>
           </div>}
-          {prevAi && phase === 'user' && !L.listening && <button onClick={() => TTS.speak(prevAi.en, rate)} className="w-full h-11 rounded-xl bg-sky-50 text-sky2 font-bold flex items-center justify-center gap-1.5 text-[14px]"><Icon name="repeat" size={16} />상대 대사 다시 듣기</button>}
+          {phase === 'user' && !L.listening && <div className={`grid gap-2 ${prevAi ? 'grid-cols-2' : 'grid-cols-1'}`}>
+            {prevAi && <button onClick={() => TTS.speak(prevAi.en, rate)} className="h-11 rounded-xl bg-sky-50 text-sky2 font-bold flex items-center justify-center gap-1.5 text-[14px]"><Icon name="repeat" size={16} />상대 대사 듣기</button>}
+            <button onClick={() => TTS.speak(lines[idx].en, mode === 'speed' ? rate : 1)} className="h-11 rounded-xl bg-brand-50 text-brand-700 font-bold flex items-center justify-center gap-1.5 text-[14px]"><Icon name="volume" size={16} />내 대사 듣기</button>
+          </div>}
           <div className="flex justify-center">
             {engine === 'none' ? <TypeFallback onSubmit={grade} /> : phase === 'user' ? <MicButton listening={L.listening} onClick={onMic} label="내 차례! 눌러서 말하기" /> : null}
           </div>
@@ -953,7 +957,7 @@ function DialogueRunner({ stage, userRole, rate = 1, timeLimit = 0, blind = 'ful
 /* =========================================================
    12) Step 2. 역할극
    ========================================================= */
-const BLINDS = [['full', '전체 대본'], ['hint', '빈칸 힌트'], ['ko', '한글만']];
+const BLINDS = [['full', '전체 대본'], ['hint', '빈칸 힌트'], ['ko', '한글만'], ['none', '모두 가리기']];
 function RolePlay({ stage, onGoNext }) {
   const { data, update } = useStore();
   const [round, setRound] = useState(1);
